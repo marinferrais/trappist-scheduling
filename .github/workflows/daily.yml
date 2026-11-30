@@ -1,0 +1,66 @@
+name: Daily schedule update
+
+on:
+  schedule:
+    - cron: "0 7 * * *"        # 07:00 UTC = 08:00 Belgian winter time
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Compute only, do not write the Google Sheet"
+        type: boolean
+        default: true
+
+concurrency:
+  group: daily-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Week number (rocks cache refreshed weekly)
+        id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache rocks index
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/rocks
+          key: rocks-${{ steps.week.outputs.week }}
+          restore-keys: rocks-
+
+      - name: Install
+        run: |
+          pip install -r requirements.txt pytest
+          # an existing cache dir makes rocks download its index without prompting
+          mkdir -p ~/.cache/rocks
+
+      - name: Tests
+        run: python -m pytest -q tests
+
+      - name: Update Google Sheet
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+          SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
+        run: |
+          DRY=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
+            DRY="--dry-run"
+          fi
+          python -m trapsched update-sheet --out build $DRY
+
+      - name: Keep CSV copies
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: schedule-${{ github.run_id }}
+          path: build/
+          retention-days: 30

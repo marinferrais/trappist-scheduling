@@ -1,0 +1,16 @@
+# secrets: never commit
+credentials.json
+*.json.key
+.env
+
+# outputs / local
+build/
+nohup.out
+__pycache__/
+*.pyc
+TRAPPIST_asteroid_schedule*.csv
+config.local.yaml
+
+# kept locally only: legacy script and notes (contain the sheet id / an e-mail address)
+README
+TRAPP_ast_scheduling.py

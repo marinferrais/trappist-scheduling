@@ -1,0 +1,8 @@
+astropy>=6.0
+astroquery>=0.4.10
+gspread>=6.0
+google-auth>=2.20
+numpy
+pandas>=2.0
+pyyaml
+space-rocks>=1.10

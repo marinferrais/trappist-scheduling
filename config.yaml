@@ -1,0 +1,25 @@
+# TRAPPIST scheduling configuration
+# spreadsheet_id: set in config.local.yaml (git-ignored) or $SPREADSHEET_ID
+
+sheets:
+  asteroids:
+    gid: 0              # tab "Scheduling"
+  comets:
+    gid: 1638319976     # tab "Scheduling_comets"
+
+# Horizons observatory codes. Order matters: column names "Visi TN", "Visi TS".
+sites:
+  TN:
+    code: Z53           # TRAPPIST-North, Oukaimeden
+  TS:
+    code: I40           # TRAPPIST-South, La Silla
+
+# Site used for magnitudes / phase angle / Moon / rate (value at 23:59 UT)
+reference_site: TS
+
+visibility:
+  airmass_max: 2.8
+  step: 10m
+  min_hours:            # minimum visible duration to report a window
+    asteroids: 2.0
+    comets: 0.25
