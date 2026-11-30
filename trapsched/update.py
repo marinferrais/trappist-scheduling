@@ -45,8 +45,9 @@ def _fill_common(df, index, ephs, cfg, night, comet):
 
 
 def update_asteroids(df, cfg, night=None):
+    """Fill the asteroid rows. Returns (df, failed names, {row index: {site: eph}})."""
     night = night or date.today()
-    errors = []
+    errors, all_ephs = [], {}
     for index, r in df.iterrows():
         try:
             name, number = targets.identify(r["Name"], r["Number"])
@@ -59,6 +60,7 @@ def update_asteroids(df, cfg, night=None):
 
             hid = targets.horizons_id(name, number)
             ephs = _night_ephemerides(hid, cfg, night, comet=False)
+            all_ephs[index] = ephs
             row = _fill_common(df, index, ephs, cfg, night, comet=False)
             mag = row["V"] if "V" in row.colnames else row["Tmag"]
             df.at[index, "APmag"] = round(float(mag), 1)
@@ -66,15 +68,17 @@ def update_asteroids(df, cfg, night=None):
             print(f"ERROR asteroid {r['Name']}: {e}")
             traceback.print_exc()
             errors.append(str(r["Name"]))
-    return df, errors
+    return df, errors, all_ephs
 
 
 def update_comets(df, cfg, night=None):
+    """Fill the comet rows. Returns (df, failed names, {row index: {site: eph}})."""
     night = night or date.today()
-    errors = []
+    errors, all_ephs = [], {}
     for index, r in df.iterrows():
         try:
             ephs = _night_ephemerides(r["Name"], cfg, night, comet=True)
+            all_ephs[index] = ephs
             row = _fill_common(df, index, ephs, cfg, night, comet=True)
             df.at[index, "Tmag"] = round(float(row["Tmag"]), 1)
             nmag = np.ma.filled(np.ma.asarray(row["Nmag"], dtype=float), np.nan)
@@ -86,4 +90,4 @@ def update_comets(df, cfg, night=None):
             print(f"ERROR comet {r['Name']}: {e}")
             traceback.print_exc()
             errors.append(str(r["Name"]))
-    return df, errors
+    return df, errors, all_ephs

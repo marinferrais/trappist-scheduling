@@ -75,10 +75,11 @@ def _runs(rows):
     return runs
 
 
-def write_columns(ws, df, columns, keys, key_col="Name"):
+def write_columns(ws, df, columns, keys, key_col="Name", value_input_option="RAW"):
     """Write `columns` of `df` back to the sheet.
 
     `keys[i]` is the original key of df row i (as read at the start).
+    Use value_input_option="USER_ENTERED" for formulas (e.g. =HYPERLINK).
     Returns the list of keys that could not be matched (skipped).
     """
     values = ws.get_all_values()
@@ -108,5 +109,5 @@ def write_columns(ws, df, columns, keys, key_col="Name"):
             updates.append({"range": f"{rowcol_to_a1(start, c)}:{rowcol_to_a1(end, c)}",
                             "values": data})
     if updates:
-        ws.batch_update(updates, value_input_option="RAW")
+        ws.batch_update(updates, value_input_option=value_input_option)
     return skipped

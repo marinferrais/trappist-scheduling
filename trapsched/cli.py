@@ -1,11 +1,15 @@
-"""Command line entry point: `python -m trapsched update-sheet [...]`."""
+"""Command line entry point.
+
+    python -m trapsched update-sheet [...]   # Google Sheet only
+    python -m trapsched daily [...]          # Google Sheet + static website
+"""
 
 import argparse
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 
-from . import sheet, update
+from . import ephem, sheet, site, update
 from .config import load_config
 
 KINDS = {
@@ -23,14 +27,14 @@ def _prepare(df, kind):
     return df
 
 
-def update_sheet(args):
+def run(args, build_site=False):
     cfg = load_config(args.config)
     night = date.fromisoformat(args.date) if args.date else date.today()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
     gc = sheet.client(args.credentials)
-    failed = []
+    failed, results = [], {}
     for kind in args.kinds:
         func, columns = KINDS[kind]
         ws = sheet.worksheet(gc, cfg["spreadsheet_id"], cfg["sheets"][kind]["gid"])
@@ -40,8 +44,9 @@ def update_sheet(args):
         keys = list(df["Name"].fillna(""))
 
         print(f"--- {kind}: {len(df)} targets, night of {night} ---")
-        df, errors = func(df, cfg, night)
+        df, errors, ephs = func(df, cfg, night)
         failed += [f"{kind}: {e}" for e in errors]
+        results[kind] = (df, ephs, ws, keys, columns)
 
         df.to_csv(out / f"schedule_{kind}.csv", index=False)
         if args.dry_run:
@@ -50,6 +55,22 @@ def update_sheet(args):
             skipped = sheet.write_columns(ws, df, columns, keys)
             if skipped:
                 print(f"Rows not matched in the sheet (skipped): {skipped}")
+
+    if build_site:
+        epochs = ephem.night_epochs(night, cfg["visibility"]["step"])
+        moons = {s: ephem.query_moon(c["code"], epochs) for s, c in cfg["sites"].items()}
+        slugs = site.build_site(out / "site", cfg, night,
+                                {k: (r[0], r[1]) for k, r in results.items()},
+                                moons, datetime.now(timezone.utc))
+        print(f"Website written to {out / 'site'}")
+
+        # optional "Page" column in the sheet: link to each target's page
+        if not args.dry_run:
+            base = cfg["site"]["base_url"].rstrip("/") + "/targets/"
+            for kind, (df, _, ws, keys, _) in results.items():
+                df = df.copy()
+                df["Page"] = [f'=HYPERLINK("{base}{slugs[kind][i]}.html","page")' for i in df.index]
+                sheet.write_columns(ws, df, ["Page"], keys, value_input_option="USER_ENTERED")
 
     print(f"Schedule update done at: {datetime.now()}")
     if failed:
@@ -61,17 +82,20 @@ def update_sheet(args):
 def main(argv=None):
     p = argparse.ArgumentParser(prog="trapsched")
     sub = p.add_subparsers(dest="cmd", required=True)
-
-    u = sub.add_parser("update-sheet", help="update visibilities in the Google Sheet")
-    u.add_argument("--config", help="config.yaml path")
-    u.add_argument("--credentials", default="credentials.json",
-                   help="service-account key file (ignored if $GCP_SA_KEY is set)")
-    u.add_argument("--kinds", nargs="+", choices=list(KINDS), default=list(KINDS))
-    u.add_argument("--targets", nargs="+", help="only these sheet names (testing)")
-    u.add_argument("--date", help="night to compute, YYYY-MM-DD (default: today)")
-    u.add_argument("--out", default="build", help="output directory for CSV copies")
-    u.add_argument("--dry-run", action="store_true", help="compute only, do not write the sheet")
-    u.set_defaults(func=update_sheet)
+    for name, helptext, with_site in [
+        ("update-sheet", "update visibilities in the Google Sheet", False),
+        ("daily", "update the Google Sheet and build the static website", True),
+    ]:
+        u = sub.add_parser(name, help=helptext)
+        u.add_argument("--config", help="config.yaml path")
+        u.add_argument("--credentials", default="credentials.json",
+                       help="service-account key file (ignored if $GCP_SA_KEY is set)")
+        u.add_argument("--kinds", nargs="+", choices=list(KINDS), default=list(KINDS))
+        u.add_argument("--targets", nargs="+", help="only these sheet names (testing)")
+        u.add_argument("--date", help="night to compute, YYYY-MM-DD (default: today)")
+        u.add_argument("--out", default="build", help="output directory (CSVs, site/)")
+        u.add_argument("--dry-run", action="store_true", help="compute only, do not write the sheet")
+        u.set_defaults(func=lambda a, s=with_site: run(a, build_site=s))
 
     args = p.parse_args(argv)
     return args.func(args)

@@ -79,3 +79,9 @@ def as_float(col):
 def row_nearest(eph, jd):
     """Index of the ephemeris row closest to Julian date `jd`."""
     return int(np.argmin(np.abs(as_float(eph["datetime_jd"]) - jd)))
+
+
+def query_moon(location, epochs):
+    """Moon altitude + solar presence (twilight flags) at a site for the night."""
+    obj = Horizons(id="301", location=location, epochs=epochs, id_type=None)
+    return obj.ephemerides(quantities="4")

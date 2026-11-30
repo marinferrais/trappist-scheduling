@@ -23,3 +23,18 @@ visibility:
   min_hours:            # minimum visible duration to report a window
     asteroids: 2.0
     comets: 0.25
+
+site:
+  base_url: https://marinferrais.github.io/trappist-scheduling/
+  inactive_status: [stop, done]   # left out of the "tonight" overview charts
+  labels:
+    TN: TRAPPIST-North (Oukaïmeden, Z53)
+    TS: TRAPPIST-South (La Silla, I40)
+  links:                          # {q}: number if known, else name; {name}: name
+    asteroids:
+      SsODNet: https://ssp.imcce.fr/forms/ssocard/{name}
+      JPL SBDB: https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr={q}
+      MPC: https://minorplanetcenter.net/db_search/show_object?object_id={q}
+    comets:
+      JPL SBDB: https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr={q}
+      MPC: https://minorplanetcenter.net/db_search/show_object?object_id={q}
