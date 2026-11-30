@@ -38,3 +38,16 @@ site:
     comets:
       JPL SBDB: https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr={q}
       MPC: https://minorplanetcenter.net/db_search/show_object?object_id={q}
+
+finder:
+  fov_arcmin: {TN: 20, TS: 22}    # camera field of view, square, north up (to confirm)
+  npix: 800                       # chart image size (pixels)
+  max_field_arcmin: 120           # longer tracks are cut at the chart edges
+  hips_north: CDS/P/PanSTARRS/DR1/r
+  hips_south: CDS/P/DSS2/red      # used when the field centre is south of panstarrs_min_dec
+  panstarrs_min_dec: -29
+  sso_max_mag: 21                 # other known objects shown down to this V magnitude
+  sso_max_count: 40
+  bright_star_gmag: 11            # Gaia stars brighter than this ...
+  bright_star_warn_arcsec: 60     # ... closer than this to the track are flagged
+  workers: 4                      # parallel finder charts

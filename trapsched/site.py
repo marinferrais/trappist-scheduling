@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import charts, visibility
+from . import charts, finder, visibility
 
 TABLE_COLUMNS = {
     "asteroids": ["Name", "Number", "Type", "Project", "Priority", "Status", "Period",
@@ -77,7 +77,7 @@ def _links(kind, row, cfg):
     return " · ".join(out)
 
 
-def _target_page(kind, row, ephs, moons, cfg, slug, generated, night):
+def _target_page(kind, row, ephs, moons, cfg, slug, generated, night, finders):
     name = _text(row["Name"])
     number = _text(row.get("Number")) if kind == "asteroids" else ""
     heading = f"({number}) {name}" if number else name
@@ -105,6 +105,7 @@ def _target_page(kind, row, ephs, moons, cfg, slug, generated, night):
 <p class="sub">{escape(status)} (airmass &lt; {vis['airmass_max']}, astronomical twilight or darker)</p>
 <ul class="legend"><li><span class="key key-target"></span>{escape(name)}</li><li><span class="key key-moon"></span>Moon</li><li><span class="key key-win"></span>observable</li></ul>
 <div class="chart-wrap"><div class="chart-inner">{svg}<div class="tip" hidden></div></div></div>
+{('<h3>Finder chart</h3>' + finders[site]) if site in finders else ''}
 </section>""")
 
     extra = ""
@@ -145,7 +146,7 @@ def _table(kind, df, slugs):
             f'<tbody>{"".join(rows)}</tbody></table></div>')
 
 
-def build_site(out, cfg, night, kinds, moons, generated):
+def build_site(out, cfg, night, kinds, moons, generated, with_finder=True):
     """kinds: {kind: (df, {row index: {site: eph}})}; moons: {site: moon eph}."""
     out = Path(out)
     (out / "targets").mkdir(parents=True, exist_ok=True)
@@ -153,7 +154,7 @@ def build_site(out, cfg, night, kinds, moons, generated):
     inactive = {s.lower() for s in cfg["site"]["inactive_status"]}
 
     all_slugs, overview_rows = {}, {site: [] for site in cfg["sites"]}
-    used = set()
+    used, pages, finder_tasks = set(), [], []
     for kind, (df, ephs) in kinds.items():
         slugs = {}
         for index, row in df.iterrows():
@@ -163,8 +164,7 @@ def build_site(out, cfg, night, kinds, moons, generated):
             used.add(slug)
             slugs[index] = slug
             eph = ephs.get(index)
-            (out / "targets" / f"{slug}.html").write_text(
-                _target_page(kind, row, eph, moons, cfg, slug, generated, night))
+            pages.append((kind, row, eph, slug))
 
             if eph is None or _text(row.get("Status")).lower() in inactive:
                 continue
@@ -174,6 +174,9 @@ def build_site(out, cfg, night, kinds, moons, generated):
                 win = visibility.window(eph[site], vis["airmass_max"], vis["min_hours"][kind])
                 if win is None:
                     continue
+                finder_tasks.append({"slug": slug, "site": site, "name": _text(row["Name"]),
+                                     "ids": {_text(row["Name"]), _text(row.get("Number"))} - {""},
+                                     "eph": eph[site], "win": win})
                 overview_rows[site].append({
                     "name": _text(row["Name"]), "href": f"targets/{slug}.html", "win": win,
                     "mag": f"{'V' if kind == 'asteroids' else 'T'} {mag}" if mag else "",
@@ -181,6 +184,16 @@ def build_site(out, cfg, night, kinds, moons, generated):
                             f" · {mag_col} {mag} · Moon {_text(row.get('Moon'))}"),
                 })
         all_slugs[kind] = slugs
+
+    # finder charts (active targets observable tonight), then the target pages
+    finders = {}
+    if with_finder and finder_tasks:
+        print(f"Building {len(finder_tasks)} finder charts...")
+        finders = finder.build_all(finder_tasks, cfg, out / "finder")
+    for kind, row, eph, slug in pages:
+        page_finders = {site: html for (sl, site), html in finders.items() if sl == slug}
+        (out / "targets" / f"{slug}.html").write_text(
+            _target_page(kind, row, eph, moons, cfg, slug, generated, night, page_finders))
 
     sections = []
     for site in cfg["sites"]:
