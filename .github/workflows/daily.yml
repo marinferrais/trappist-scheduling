@@ -1,8 +1,12 @@
 name: Daily schedule update
 
 on:
+  # Backup only. GitHub starts scheduled runs late (hours late at busy times)
+  # and may skip them, so the daily run is started at 07:00 Brussels time by
+  # scripts/trigger_daily.sh from cron on a local machine (README, "Run time").
+  # The minute is off the hour, the busiest time for GitHub's scheduler.
   schedule:
-    - cron: "0 7 * * *"        # 07:00 UTC = 08:00 Belgian winter time
+    - cron: "23 6 * * *"       # 06:23 UTC
   workflow_dispatch:
     inputs:
       dry_run:
@@ -79,9 +83,11 @@ jobs:
           retention-days: 30
 
       # GitHub disables scheduled workflows of public repos after 60 days without
-      # activity; re-enabling through the API resets that counter.
+      # activity (a disabled workflow cannot be started by the cron trigger
+      # either); re-enabling through the API resets that counter. Done on every
+      # run, whether started by the schedule, the trigger script or by hand.
       - name: Keep-alive
-        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api --method PUT "repos/${{ github.repository }}/actions/workflows/daily.yml/enable"

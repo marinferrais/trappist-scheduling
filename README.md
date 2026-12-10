@@ -53,10 +53,40 @@ engines not to index it.
 
 ## GitHub Actions
 
-`.github/workflows/daily.yml` runs every day at 07:00 UTC: tests, sheet update, website
-build, deployment to GitHub Pages. It can also be started by hand (Actions → Daily
-schedule update → Run workflow; dry run by default, which still publishes the website).
+`.github/workflows/daily.yml` runs every morning: tests, sheet update, website build,
+deployment to GitHub Pages. It can also be started by hand (Actions → Daily schedule
+update → Run workflow; dry run by default, which still publishes the website).
 A failed run sends GitHub's notification e-mail.
+
+### Run time
+
+GitHub's own schedule is best effort: in December 2026 runs set for 07:00 UTC started
+between 2 and 21 hours late, and a late run can skip a night. So the run is started
+at 07:00 Brussels time by `scripts/trigger_daily.sh` from cron on a local machine.
+The GitHub schedule (06:23 UTC) stays as a backup for days when that machine is off.
+When both run, the second rewrites the same values (and picks up targets added
+during the day).
+
+Setup, once:
+1. Create a token: GitHub → Settings → Developer settings → Personal access tokens →
+   Fine-grained tokens → Generate new token.
+   - Repository access: *Only select repositories* → `trappist-scheduling`
+   - Permissions → Repository permissions → **Actions: Read and write**
+   - Expiration: as long as you accept; GitHub e-mails a reminder before it expires.
+2. Save it where only you can read it:
+   ```bash
+   mkdir -p ~/.config/trapsched
+   (umask 077; cat > ~/.config/trapsched/github-token)   # paste, Enter, Ctrl-D
+   ```
+3. Test: `scripts/trigger_daily.sh` prints "daily update started", and a new run
+   appears under Actions. It is a real run: it writes the sheet.
+4. `crontab -e` and add (times are the machine's local time):
+   ```
+   0 7 * * * /path/to/trappist-scheduling/scripts/trigger_daily.sh >> $HOME/.cache/trapsched-trigger.log 2>&1
+   ```
+
+If the token expires or is revoked, the script logs the HTTP error and the late
+GitHub schedule keeps the sheet updated until you replace the token.
 
 Setup:
 - Settings → Secrets and variables → Actions → New repository secret:
