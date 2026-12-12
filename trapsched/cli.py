@@ -62,7 +62,8 @@ def run(args, build_site=False):
         slugs = site.build_site(out / "site", cfg, night,
                                 {k: (r[0], r[1]) for k, r in results.items()},
                                 moons, datetime.now(timezone.utc),
-                                with_finder=not args.no_finder)
+                                with_finder=not args.no_finder,
+                                with_long_term=not args.no_long_term)
         print(f"Website written to {out / 'site'}")
 
         # optional "Page" column in the sheet: link to each target's page
@@ -97,6 +98,8 @@ def main(argv=None):
         u.add_argument("--out", default="build", help="output directory (CSVs, site/)")
         u.add_argument("--dry-run", action="store_true", help="compute only, do not write the sheet")
         u.add_argument("--no-finder", action="store_true", help="website without finder charts (faster)")
+        u.add_argument("--no-long-term", action="store_true",
+                       help="website without the long-term outlook on target pages (faster)")
         u.set_defaults(func=lambda a, s=with_site: run(a, build_site=s))
 
     args = p.parse_args(argv)

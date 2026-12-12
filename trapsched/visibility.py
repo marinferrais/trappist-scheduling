@@ -35,6 +35,36 @@ def window(eph, airmass_max=2.8, min_hours=2.0):
     return t1, t2
 
 
+def moon_close_mask(eph, moon, airmass_max=2.8, min_sep=30.0, min_illum=0.0):
+    """Observable samples with the Moon above the horizon, closer than `min_sep` deg
+    and at least `min_illum` % illuminated.
+
+    `moon` is the Moon ephemeris for the same site and epochs (query_moon).
+    """
+    moon_el = dict(zip(map(str, moon["datetime_str"]), as_float(moon["EL"])))
+    moon_up = np.array([moon_el.get(str(t), np.nan) > 0 for t in eph["datetime_str"]])
+    sep = as_float(eph["lunar_elong"])
+    bright = as_float(eph["lunar_illum"]) >= min_illum
+    return observable_mask(eph, airmass_max) & moon_up & (sep < min_sep) & bright
+
+
+def true_runs(mask):
+    """[(start, stop)] slices of consecutive True values."""
+    out, start = [], None
+    for i, m in enumerate(list(mask) + [False]):
+        if m and start is None:
+            start = i
+        elif not m and start is not None:
+            out.append((start, i))
+            start = None
+    return out
+
+
+def runs(times, mask):
+    """[(first, last)] time of each run of consecutive True values."""
+    return [(times[i], times[j - 1]) for i, j in true_runs(mask)]
+
+
 def format_window(win):
     """'HH:MM - HH:MM' (UT) or '-' when not observable."""
     if win is None:

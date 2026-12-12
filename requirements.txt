@@ -5,4 +5,5 @@ google-auth>=2.20
 numpy
 pandas>=2.0
 pyyaml
+requests
 space-rocks>=1.10

@@ -8,11 +8,16 @@ sheets:
     gid: 1638319976     # tab "Scheduling_comets"
 
 # Horizons observatory codes. Order matters: column names "Visi TN", "Visi TS".
+# lat/lon (deg, east positive) from the MPC observatory codes; used for the long-term outlook.
 sites:
   TN:
     code: Z53           # TRAPPIST-North, Oukaimeden
+    lat: 31.2062
+    lon: -7.8664
   TS:
     code: I40           # TRAPPIST-South, La Silla
+    lat: -29.2546
+    lon: -70.7394
 
 # Site used for magnitudes / phase angle / Moon / rate (value at 23:59 UT)
 reference_site: TS
@@ -23,6 +28,13 @@ visibility:
   min_hours:            # minimum visible duration to report a window
     asteroids: 2.0
     comets: 0.25
+  moon_min_sep: 30      # deg; observable time with the Moon up and closer is flagged on the website,
+  moon_min_illum: 25    # ... if the Moon is at least this illuminated (%)
+
+long_term:              # outlook on each target page: one value per night
+  days_before: 30
+  days_after: 365
+  workers: 2            # parallel Horizons queries (more get 503 'busy' answers)
 
 site:
   base_url: https://marinferrais.github.io/trappist-scheduling/

@@ -103,11 +103,13 @@ tbody tr:hover { background: var(--page); }
 .win { fill: var(--series-1); fill-opacity: 0.14; }
 .win-label { fill: var(--ink-2); }
 .target { fill: none; stroke: var(--series-1); stroke-width: 2; stroke-linejoin: round; }
+.target-moon { fill: none; stroke: var(--warning); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
 .moon { fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-dasharray: 5 4; }
 .label-target, .label-moon { fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
 .cross { stroke: var(--ink-2); stroke-width: 1; }
 .hit { fill: transparent; }
 .bar { fill: var(--series-1); }
+.bar-moon { fill: var(--warning); }
 .bar-label { fill: var(--ink-2); font-variant-numeric: tabular-nums; }
 .row-label { fill: var(--link); }
 .row-hit { fill: transparent; }
@@ -134,6 +136,31 @@ tbody tr:hover { background: var(--page); }
 .key { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--series-1); }
 .key-moon { border-top: 2px dashed var(--ink-2); }
 .key-win { height: 10px; border: 0; background: var(--series-1); opacity: 0.25; border-radius: 2px; }
+.key-bar { height: 10px; border: 0; background: var(--series-1); border-radius: 2px; }
+.key-moonwarn { height: 10px; border: 0; background: var(--warning); border-radius: 2px; }
+.key-site1 { border-top-color: var(--series-1); }
+.key-site2 { border-top-color: var(--series-2); }
+.key-ink { border-top-color: var(--ink); }
+.key-ink-dash { border-top: 2px dashed var(--ink); }
+
+/* Moon closer than the limit */
+.warn-icon { color: var(--warning); font-weight: 700; }
+td.moon-warn, dd.moon-warn { background: color-mix(in srgb, var(--warning) 22%, transparent); }
+dd.moon-warn { border-radius: 4px; padding: 0 4px; margin: 0 -4px; }
+.moon-note { margin: 0 0 10px; font-size: 14px; }
+
+/* long-term outlook */
+.panel-title { fill: var(--ink-2); }
+.series-label { fill: var(--ink); }
+.lt-line { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.lt-site1 { stroke: var(--series-1); }
+.lt-site2 { stroke: var(--series-2); }
+.lt-ink { stroke: var(--ink); stroke-width: 1.5; }
+.lt-dash { stroke-dasharray: 5 4; }
+.lt-moon { fill: var(--warning); }
+.today { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 3 3; }
+.today-label { fill: var(--ink-2); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
+.tip.multi { white-space: pre; text-align: left; }
 
 /* finder charts */
 h3 { font-size: 15px; margin: 20px 0 8px; }

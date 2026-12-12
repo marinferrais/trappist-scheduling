@@ -13,6 +13,7 @@ from html import escape
 import numpy as np
 
 from .ephem import as_float
+from .visibility import true_runs
 
 SKY_CLASS = {"*": "sky-day", "C": "sky-civil", "N": "sky-naut", "A": "sky-astro", "": "sky-night"}
 STEP = timedelta(minutes=10)
@@ -91,8 +92,12 @@ def _polyline(fr, times, values, cls):
     return f'<polyline class="{cls}" points="{pts}"/>'
 
 
-def altitude_chart(name, eph, moon, win, airmass_max, chart_id):
-    """Altitude of the target and the Moon over the night at one site."""
+def altitude_chart(name, eph, moon, win, airmass_max, chart_id, moon_close=None):
+    """Altitude of the target and the Moon over the night at one site.
+
+    moon_close: boolean per ephemeris row (visibility.moon_close_mask); those
+    parts of the target curve are drawn in the warning colour.
+    """
     sl = night_slice(moon)
     times = parse_times(moon)[sl]
     flags = sky_flags(moon)[sl]
@@ -100,6 +105,7 @@ def altitude_chart(name, eph, moon, win, airmass_max, chart_id):
     alt = as_float(eph["EL"])[sl]
     airmass = as_float(eph["airmass"])[sl]
     illum = float(np.nanmedian(as_float(eph["lunar_illum"])))
+    sep = as_float(eph["lunar_elong"])[sl]
 
     fr = Frame(times[0] - STEP / 2, times[-1] + STEP / 2, 720, 300, 92, 16, 22, 30)
     clip = f"clip-{chart_id}"
@@ -133,6 +139,9 @@ def altitude_chart(name, eph, moon, win, airmass_max, chart_id):
     s.append(f'<g clip-path="url(#{clip})">')
     s.append(_polyline(fr, times, moon_alt, "moon"))
     s.append(_polyline(fr, times, alt, "target"))
+    if moon_close is not None:
+        close = np.asarray(moon_close)[sl]
+        s += [_polyline(fr, times[i:j], alt[i:j], "target-moon") for i, j in true_runs(close)]
     s.append("</g>")
 
     # direct labels at each curve's highest point; Moon label goes below if they collide
@@ -160,7 +169,7 @@ def altitude_chart(name, eph, moon, win, airmass_max, chart_id):
             "x": [round(fr.x(t), 1) for t in times],
             "t": [f"{t:%H:%M}" for t in times],
             "alt": [r(v) for v in alt], "am": [r(v, 2) for v in airmass],
-            "moon": [r(v) for v in moon_alt]}
+            "moon": [r(v) for v in moon_alt], "sep": [r(v) for v in sep]}
     svg = "\n".join(s)
     return svg.replace('<svg class="chart alt"',
                        f"<svg data-series='{escape(json.dumps(data), quote=True)}' class=\"chart alt\"", 1)
@@ -169,7 +178,9 @@ def altitude_chart(name, eph, moon, win, airmass_max, chart_id):
 def overview_chart(rows, moon, chart_id):
     """Observable window of each target at one site.
 
-    rows: list of dicts with name, href, win (t1, t2), mag (str), tip (str).
+    rows: list of dicts with name, href, win (t1, t2), mag (str), tip (str), and
+    moon: [(t1, t2)] parts of the window with the Moon up and close (drawn in
+    the warning colour).
     """
     sl = night_slice(moon)
     times = parse_times(moon)[sl]
@@ -177,7 +188,7 @@ def overview_chart(rows, moon, chart_id):
     rows = sorted(rows, key=lambda r: r["win"][0])
     row_h, top, bottom = 24, 30, 10
     height = top + row_h * len(rows) + bottom
-    fr = Frame(times[0] - STEP / 2, times[-1] + STEP / 2, 720, height, 150, 60, top, bottom)
+    fr = Frame(times[0] - STEP / 2, times[-1] + STEP / 2, 720, height, 150, 104, top, bottom)
 
     s = [f'<svg class="chart overview" id="{chart_id}" viewBox="0 0 {fr.W} {fr.H}" role="img" '
          f'aria-label="Observable windows tonight, UT">']
@@ -193,7 +204,170 @@ def overview_chart(rows, moon, chart_id):
                  f'y="{y + 4:.1f}" text-anchor="end">{escape(row["name"])}</text></a>')
         s.append(f'<rect class="bar" x="{xa:.1f}" y="{y - 5:.1f}" width="{max(xb - xa, 4):.1f}" '
                  f'height="10" rx="4"/>')
+        for t1, t2 in row.get("moon", []):
+            ma = max(fr.x(t1 - STEP / 2), xa)
+            mb = min(fr.x(t2 + STEP / 2), xa + max(xb - xa, 4))
+            s.append(f'<rect class="bar-moon" x="{ma:.1f}" y="{y - 5:.1f}" '
+                     f'width="{max(mb - ma, 2):.1f}" height="10" rx="2"/>')
         s.append(f'<text class="bar-label" x="{min(xb + 6, fr.R + 4):.1f}" y="{y + 4:.1f}">'
                  f'{escape(row["mag"])}</text></g>')
     s.append("</svg>")
     return "\n".join(s)
+
+
+# --- long-term outlook ---------------------------------------------------------
+
+def _nice_ticks(lo, hi, count=3):
+    """Round tick values inside [lo, hi]: the widest 1/2/2.5/5 step giving >= `count` ticks."""
+    span = hi - lo
+    if not np.isfinite(span) or span <= 0:
+        return [lo]
+    e = math.floor(math.log10(span))
+    for step in [m * 10.0 ** k for k in range(e, e - 3, -1) for m in (5, 2.5, 2, 1)]:
+        first = math.ceil(lo / step - 1e-9) * step
+        ticks = [round(first + k * step, 10) for k in range(int((hi - first) / step + 1e-9) + 1)]
+        if len(ticks) >= count:
+            return ticks
+    return [lo, hi]
+
+
+def _range(values, zero=False, pad=0.06):
+    """(lo, hi) of the finite values, padded; from 0 if `zero`."""
+    v = np.concatenate([np.asarray(x, float).ravel() for x in values])
+    v = v[np.isfinite(v)]
+    if v.size == 0:
+        return None
+    lo, hi = (0.0 if zero else float(v.min())), float(v.max())
+    if hi - lo < 1e-6:
+        lo, hi = lo - 0.5, hi + 0.5
+    span = hi - lo
+    return (lo if zero else lo - pad * span), hi + pad * span
+
+
+def _fmt_tick(v):
+    return f"{v:g}"
+
+
+def longterm_chart(data, site_labels, today_index, chart_id, airmass_max, moon_min_sep):
+    """Stacked panels sharing one date axis (one value per night).
+
+    data: longterm.outlook(); site_labels: {site: short label}. Panels:
+    observable hours per site (+ a strip for nights with the Moon close),
+    magnitude (bright up), phase angle, distances r and delta.
+    """
+    dates = data["dates"]
+    n = len(dates)
+    W, L, R = 720, 64, 684
+    dx = (R - L) / n
+
+    def x(i):
+        return L + (i + 0.5) * dx
+
+    sites = list(data["hours"])
+    site_cls = {s: f"lt-site{k + 1}" for k, s in enumerate(sites)}
+    mag_label = "V" if data["mag_name"] == "V" else "Total (T)"
+    panels = [
+        {"title": f"Observable hours per night (airmass < {airmass_max}, Sun below −12°)",
+         "series": [(site_labels.get(s, s), data["hours"][s], site_cls[s]) for s in sites],
+         "zero": True, "unit": " h", "h": 96, "strip": True, "labels": True},
+        {"title": f"{mag_label} magnitude (brighter up)", "series": [("mag", data["mag"], "lt-ink")],
+         "invert": True, "h": 72},
+        {"title": "Phase angle (°)", "series": [("alpha", data["alpha"], "lt-ink")], "h": 72},
+        {"title": "Distance (au) from the Sun (r) and the Earth (Δ)",
+         "series": [("r", data["r"], "lt-ink"), ("Δ", data["delta"], "lt-ink lt-dash")],
+         "zero": True, "h": 72, "labels": True},
+    ]
+
+    s, y, frames = [], 26, []
+    for p in panels:
+        top = y + 16
+        bottom = top + p["h"]
+        frames.append((p, y, top, bottom))
+        y = bottom + (30 if p.get("strip") else 14)
+    axis_y = y - 6
+    H = axis_y + 40
+
+    s.append(f'<svg class="chart lt" id="{chart_id}" viewBox="0 0 {W} {H}" role="img" '
+             f'aria-label="Long-term outlook: observable hours, magnitude, phase angle and distances">')
+
+    # month gridlines; month names below, the year on a second row (first month, January)
+    first_top, last_bottom = frames[0][2], frames[-1][3]
+    starts = [i for i, d in enumerate(dates) if d.day == 1]
+    for k, i in enumerate(starts):
+        xm = L + i * dx
+        s.append(f'<line class="grid" x1="{xm:.1f}" x2="{xm:.1f}" y1="{first_top}" y2="{last_bottom}"/>')
+        if xm < R - 20:
+            s.append(f'<text class="axis-label" x="{xm + 3:.1f}" y="{axis_y + 14}">{dates[i]:%b}</text>')
+            if k == 0 or dates[i].month == 1:
+                s.append(f'<text class="axis-label" x="{xm + 3:.1f}" y="{axis_y + 30}">{dates[i]:%Y}</text>')
+    if 0 <= today_index < n:
+        xt = x(today_index)
+        s.append(f'<line class="today" x1="{xt:.1f}" x2="{xt:.1f}" y1="{first_top}" y2="{last_bottom}"/>')
+        s.append(f'<text class="today-label" x="{xt + 4:.1f}" y="{first_top + 11}">tonight</text>')
+
+    for p, ytitle, top, bottom in frames:
+        s.append(f'<text class="panel-title" x="{L}" y="{ytitle + 8}">{escape(p["title"])}</text>')
+        rng = _range([v for _, v, _ in p["series"]], zero=p.get("zero", False))
+        s.append(f'<line class="baseline" x1="{L}" x2="{R}" y1="{bottom}" y2="{bottom}"/>')
+        if rng is None:
+            s.append(f'<text class="axis-label" x="{(L + R) / 2}" y="{(top + bottom) / 2}" '
+                     f'text-anchor="middle">no data</text>')
+            continue
+        lo, hi = rng
+        if p.get("unit") == " h":
+            hi = max(4.0, math.ceil(hi / 2) * 2)
+
+        def yv(v, lo=lo, hi=hi, top=top, bottom=bottom, inv=p.get("invert", False)):
+            f = (v - lo) / (hi - lo)
+            return top + f * (bottom - top) if inv else bottom - f * (bottom - top)
+
+        ticks = _nice_ticks(lo, hi, 2 if p["h"] < 90 else 3)
+        ticks = [t for t in ticks if top - 1 <= yv(t) <= bottom + 1]
+        for k, tv in enumerate(ticks):
+            yt = yv(tv)
+            if abs(yt - bottom) > 1:
+                s.append(f'<line class="grid" x1="{L}" x2="{R}" y1="{yt:.1f}" y2="{yt:.1f}"/>')
+            unit = p.get("unit", "") if k == len(ticks) - 1 else ""
+            s.append(f'<text class="axis-label" x="{L - 6}" y="{yt + 4:.1f}" text-anchor="end">'
+                     f'{_fmt_tick(tv)}{unit}</text>')
+
+        ends = []
+        for label, vals, cls in p["series"]:
+            vals = np.asarray(vals, float)
+            for i, j in true_runs(np.isfinite(vals)):
+                pts = " ".join(f"{x(k):.1f},{yv(vals[k]):.1f}" for k in range(i, j))
+                if j - i == 1:
+                    pts += f" {x(i) + 0.5:.1f},{yv(vals[i]):.1f}"
+                s.append(f'<polyline class="lt-line {cls}" points="{pts}"/>')
+            if p.get("labels") and np.isfinite(vals).any():
+                k = int(np.flatnonzero(np.isfinite(vals))[-1])
+                ends.append([yv(vals[k]), label])
+        ends.sort()
+        for k in range(1, len(ends)):  # keep direct labels apart
+            ends[k][0] = max(ends[k][0], ends[k - 1][0] + 12)
+        for ye, label in ends:
+            s.append(f'<text class="series-label" x="{R + 4}" y="{ye + 4:.1f}">{escape(label)}</text>')
+
+        if p.get("strip"):
+            ys = bottom + 8
+            s.append(f'<text class="axis-label" x="{L - 6}" y="{ys + 8}" text-anchor="end">Moon</text>')
+            for i, j in true_runs(data["moon_close"]):
+                s.append(f'<rect class="lt-moon" x="{L + i * dx:.1f}" y="{ys}" '
+                         f'width="{max((j - i) * dx, 1.5):.1f}" height="10" rx="1"/>')
+
+    s.append(f'<line class="cross" x1="0" x2="0" y1="{first_top}" y2="{last_bottom}" style="display:none"/>')
+    s.append(f'<rect class="hit" x="{L}" y="{first_top}" width="{R - L}" height="{last_bottom - first_top}"/>')
+    s.append("</svg>")
+
+    def rnd(v, nd):
+        return [None if not np.isfinite(a) else round(float(a), nd) for a in np.asarray(v, float)]
+
+    hover = {"w": W, "x0": L, "dx": round(dx, 4), "start": dates[0].isoformat(),
+             "sites": [[site_labels.get(st, st), rnd(data["hours"][st], 1)] for st in sites],
+             "mag": [data["mag_name"], rnd(data["mag"], 1)], "alpha": rnd(data["alpha"], 1),
+             "r": rnd(data["r"], 3), "delta": rnd(data["delta"], 3),
+             "moon": rnd(data["moon_elong"], 0), "illum": rnd(data["moon_illum"], 0),
+             "close": [int(c) for c in data["moon_close"]], "sep": moon_min_sep}
+    svg = "\n".join(s)
+    return svg.replace('<svg class="chart lt"',
+                       f"<svg data-series='{escape(json.dumps(hover), quote=True)}' class=\"chart lt\"", 1)

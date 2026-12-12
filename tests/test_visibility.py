@@ -28,3 +28,28 @@ def test_window_too_short():
     airmass = np.array([3.0] * 16 + [2.0, 2.0])
     assert window(_eph(flags, airmass), min_hours=2.0) is None
     assert window(_eph(flags, airmass), min_hours=0.1) is not None
+
+
+def test_horizons_retry_on_busy(monkeypatch):
+    import requests
+
+    from trapsched import ephem
+
+    def http_error(code):
+        response = requests.Response()
+        response.status_code = code
+        return requests.HTTPError(f"{code} Server Error", response=response)
+
+    class Obj:
+        calls = 0
+
+        def ephemerides(self, **kw):
+            Obj.calls += 1
+            if Obj.calls < 3:
+                raise http_error(503)
+            return "table"
+
+    monkeypatch.setattr(ephem.time, "sleep", lambda s: None)
+    assert ephem._ephemerides(Obj()) == "table" and Obj.calls == 3
+    assert ephem.transient(requests.ConnectionError())
+    assert not ephem.transient(http_error(400)) and not ephem.transient(ValueError("Ambiguous"))
