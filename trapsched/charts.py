@@ -255,11 +255,12 @@ MAG_SPAN = 6.0
 
 
 def longterm_chart(data, site_labels, today_index, chart_id, airmass_max, moon_min_sep,
-                   trail_arcsec=None):
+                   trails=None, binning=(1,)):
     """Stacked panels sharing one date axis (one value per night).
 
-    data: longterm.outlook(); site_labels: {site: short label}; trail_arcsec: the
-    allowed trail, for the max exposure in the hover values. Panels:
+    data: longterm.outlook(); site_labels: {site: short label}; trails: {site:
+    allowed trail in arcsec, unbinned} and binning: for the max exposures in the
+    hover values. Panels:
     observable hours per site (+ a strip for nights with the Moon close),
     magnitude (bright up), rate of motion, phase angle, distances r and delta.
     """
@@ -389,7 +390,8 @@ def longterm_chart(data, site_labels, today_index, chart_id, airmass_max, moon_m
              "r": rnd(data["r"], 3), "delta": rnd(data["delta"], 3),
              "moon": rnd(data["moon_elong"], 0), "illum": rnd(data["moon_illum"], 0),
              "close": [int(c) for c in data["moon_close"]], "sep": moon_min_sep,
-             "trail": trail_arcsec}
+             "trails": [[site_labels.get(st, st), a] for st, a in (trails or {}).items()],
+             "bins": list(binning)}
     svg = "\n".join(s)
     return svg.replace('<svg class="chart lt"',
                        f"<svg data-series='{escape(json.dumps(hover), quote=True)}' class=\"chart lt\"", 1)

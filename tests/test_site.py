@@ -123,9 +123,10 @@ def _outlook(n=60):
 
 def test_longterm_chart():
     data = _outlook()
-    svg = longterm_chart(data, {"TN": "TN", "TS": "TS"}, 30, "lt-test", 2.8, 30, trail_arcsec=1.2)
+    svg = longterm_chart(data, {"TN": "TN", "TS": "TS"}, 30, "lt-test", 2.8, 30,
+                         trails={"TN": 1.2, "TS": 1.4}, binning=[1, 2])
     d = _series(svg)
-    assert d["trail"] == 1.2
+    assert d["trails"] == [["TN", 1.2], ["TS", 1.4]] and d["bins"] == [1, 2]
     assert len(d["alpha"]) == len(d["close"]) == len(d["sites"][0][1]) == 60
     assert d["start"] == "2026-12-01" and sum(d["close"]) == 4
     assert d["rate"][0] == 0.2 and ">Rate (″/min, geocentric)<" in svg
@@ -164,6 +165,15 @@ def test_window_rates_and_exposure_text():
     assert _window_rates(eph, None) is None
     assert _fmt_exposure(89.6) == "90 s" and _fmt_exposure(720) == "12 min"
     assert _fmt_exposure(float("nan")) == ""
+
+
+def test_exposures_per_site_and_binning():
+    from trapsched.site import _exposures
+    cfg = {"exposure": {"max_trail_px": 2, "pixel_scale": {"TN": 0.6, "TS": 0.4},
+                        "binning": [1, 2]}}
+    assert _exposures(0.8, cfg, "TN") == "90 s · 2×2: 180 s"
+    assert _exposures(0.8, cfg, "TS") == "60 s · 2×2: 120 s"
+    assert _exposures(0.0, cfg, "TN") == ""
 
 
 def test_moon_warning_only_inside_reported_window():

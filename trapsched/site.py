@@ -97,9 +97,29 @@ def _fmt_exposure(seconds):
     return f"{seconds:.0f} s" if seconds < 600 else f"{seconds / 60:.0f} min"
 
 
-def _exposure_rule(cfg):
+def _trail_arcsec(cfg, site):
+    """Allowed trail (arcsec) at a site, unbinned: max_trail_px * pixel scale."""
     e = cfg["exposure"]
-    return f"trail ≤ {e['max_trail_px']:g} px at {e['pixel_scale']:g}″/px"
+    return e["max_trail_px"] * e["pixel_scale"][site]
+
+
+def _exposures(rate, cfg, site, strong=False):
+    """'89 s · 2×2: 178 s': max exposure at `rate` ("/min) for each binning, or ''."""
+    out = []
+    for b in cfg["exposure"]["binning"]:
+        t = float(visibility.max_exposure(rate, b * cfg["exposure"]["pixel_scale"][site],
+                                          cfg["exposure"]["max_trail_px"]))
+        text = _fmt_exposure(t)
+        if not text:
+            return ""
+        text = f"<strong>{text}</strong>" if strong and b == 1 else text
+        out.append(text if b == 1 else f"{b}×{b}: {text}")
+    return " · ".join(out)
+
+
+def _exposure_rule(cfg, site):
+    e = cfg["exposure"]
+    return f"trail ≤ {e['max_trail_px']:g} px at {e['pixel_scale'][site]:g}″/px unbinned"
 
 
 def _window_rates(eph, win):
@@ -148,7 +168,7 @@ def _target_page(kind, row, ephs, moons, cfg, slug, generated, night, finders, o
     name = _text(row["Name"])
     number = _text(row.get("Number")) if kind == "asteroids" else ""
     heading = f"({number}) {name}" if number else name
-    vis, expo = cfg["visibility"], cfg["exposure"]
+    vis = cfg["visibility"]
     min_h = vis["min_hours"][kind]
 
     facts = []
@@ -162,11 +182,11 @@ def _target_page(kind, row, ephs, moons, cfg, slug, generated, night, finders, o
         ref = (ephs or {}).get(cfg["reference_site"])
         if c == "Rate" and ref is not None:  # same epoch as Rate, unrounded rate
             i = ephem.row_nearest(ref, Time(f"{night.isoformat()}T23:59").jd)
-            t = float(visibility.max_exposure(visibility.rates(ref)[i], expo["pixel_scale"],
-                                              expo["max_trail_px"]))
-            if np.isfinite(t):
-                facts.append(f'<div title="{escape(_exposure_rule(cfg))}, at the rate above">'
-                             f"<dt>Max exposure</dt><dd>{_fmt_exposure(t)}</dd></div>")
+            text = _exposures(visibility.rates(ref)[i], cfg, cfg["reference_site"])
+            if text:
+                facts.append(f'<div title="{escape(_exposure_rule(cfg, cfg["reference_site"]))}'
+                             f', at the rate above">'
+                             f"<dt>Max exposure</dt><dd>{text}</dd></div>")
     facts = "".join(facts)
 
     sections = []
@@ -184,10 +204,10 @@ def _target_page(kind, row, ephs, moons, cfg, slug, generated, night, finders, o
         motion = ""
         wr = _window_rates(ephs[site], win)
         if wr is not None:
-            t = float(visibility.max_exposure(wr[1], expo["pixel_scale"], expo["max_trail_px"]))
             span = f"{wr[0]:.2f}–{wr[1]:.2f}" if wr[1] - wr[0] >= 0.005 else f"{wr[1]:.2f}"
             motion = (f'<p class="sub">Rate {span}″/min during the window: max exposure '
-                      f'<strong>{_fmt_exposure(t)}</strong> ({escape(_exposure_rule(cfg))})</p>')
+                      f'{_exposures(wr[1], cfg, site, strong=True)} '
+                      f'({escape(_exposure_rule(cfg, site))})</p>')
         warn, key = "", ""
         if close:
             spans = ", ".join(f"{a:%H:%M}–{b:%H:%M}" for a, b in close)
@@ -231,10 +251,10 @@ def _outlook_section(outlook, cfg, slug):
     vis, days_before = cfg["visibility"], cfg["long_term"]["days_before"]
     d0, d1 = outlook["dates"][0], outlook["dates"][-1]
     sites = {s: s for s in cfg["sites"]}
-    expo = cfg["exposure"]
     svg = charts.longterm_chart(outlook, sites, days_before, f"lt-{slug}",
                                 vis["airmass_max"], vis["moon_min_sep"],
-                                trail_arcsec=expo["max_trail_px"] * expo["pixel_scale"])
+                                trails={s: _trail_arcsec(cfg, s) for s in cfg["sites"]},
+                                binning=cfg["exposure"]["binning"])
     keys = "".join(f'<li><span class="key key-site{k + 1}"></span>{escape(s)}</li>'
                    for k, s in enumerate(sites))
     return f"""<section>

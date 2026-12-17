@@ -33,10 +33,14 @@ document.querySelectorAll("svg.lt").forEach((svg) => {
   const fmtDate = (i) => new Date(Date.UTC(y, m - 1, day + i)).toLocaleDateString("en-GB",
     { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const v = (x, unit = "") => (x === null ? "—" : `${x}${unit}`);
-  const expo = (rate) => {  // max exposure for the allowed trail
-    if (!d.trail || !rate) return "";
-    const t = 60 * d.trail / rate;
-    return ` (max exposure ${t < 600 ? `${Math.round(t)} s` : `${Math.round(t / 60)} min`})`;
+  // max exposures for the allowed trail, per binning; per site only if the sites differ
+  const secs = (t) => (t < 600 ? `${Math.round(t)} s` : `${Math.round(t / 60)} min`);
+  const expo = (rate) => {
+    if (!d.trails || !d.trails.length || !rate) return "";
+    const one = (trail) => d.bins.map((b) => (b === 1 ? "" : `${b}×${b}: `) + secs(60 * b * trail / rate)).join(", ");
+    const same = d.trails.every(([, a]) => a === d.trails[0][1]);
+    const text = same ? one(d.trails[0][1]) : d.trails.map(([s, a]) => `${s} ${one(a)}`).join("; ");
+    return ` (max exposure ${text})`;
   };
   svg.addEventListener("pointermove", (e) => {
     const pt = svg.createSVGPoint();

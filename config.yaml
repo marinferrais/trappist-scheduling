@@ -32,8 +32,9 @@ visibility:
   moon_min_illum: 25    # ... if the Moon is at least this illuminated (%)
 
 exposure:               # "Max exposure" on target pages: longest exposure keeping the
-  pixel_scale: 0.6      # trail within max_trail_px pixels (arcsec/pixel, TN and TS)
-  max_trail_px: 2
+  max_trail_px: 2       # trail within max_trail_px (binned) pixels
+  pixel_scale: {TN: 0.6, TS: 0.6}   # arcsec/pixel, unbinned
+  binning: [1, 2]       # exposures shown for these binnings (2 = 2x2)
 
 long_term:              # outlook on each target page: one value per night
   days_before: 30
