@@ -65,6 +65,18 @@ def runs(times, mask):
     return [(times[i], times[j - 1]) for i, j in true_runs(mask)]
 
 
+def rates(eph):
+    """Total sky motion ("/min) of each row: hypot(dRA*cos(Dec), dDec), Horizons in "/h."""
+    return np.hypot(as_float(eph["RA_rate"]), as_float(eph["DEC_rate"])) / 60
+
+
+def max_exposure(rate, pixel_scale, max_trail_px):
+    """Longest exposure (s) keeping the trail within max_trail_px at `rate` ("/min)."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(np.asarray(rate, float) > 0,
+                        60 * max_trail_px * pixel_scale / np.asarray(rate, float), np.nan)
+
+
 def format_window(win):
     """'HH:MM - HH:MM' (UT) or '-' when not observable."""
     if win is None:

@@ -7,8 +7,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from astropy.time import Time
 
-from . import charts, finder, longterm, targets, visibility
+from . import charts, ephem, finder, longterm, targets, visibility
 from .ephem import as_float
 
 TABLE_COLUMNS = {
@@ -89,6 +90,28 @@ def _moon_cell(text, vis, tag="td", attrs=""):
             f'<span class="warn-icon" aria-hidden="true">☾</span> {escape(text.strip())}</{tag}>')
 
 
+def _fmt_exposure(seconds):
+    """'90 s', '12 min' or '' (no rate)."""
+    if seconds is None or not np.isfinite(seconds):
+        return ""
+    return f"{seconds:.0f} s" if seconds < 600 else f"{seconds / 60:.0f} min"
+
+
+def _exposure_rule(cfg):
+    e = cfg["exposure"]
+    return f"trail ≤ {e['max_trail_px']:g} px at {e['pixel_scale']:g}″/px"
+
+
+def _window_rates(eph, win):
+    """(slowest, fastest) rate ("/min) during tonight's window, or None."""
+    if win is None:
+        return None
+    inside = np.array([win[0] <= t <= win[1] for t in charts.parse_times(eph)])
+    r = visibility.rates(eph)[inside]
+    r = r[np.isfinite(r)]
+    return (float(r.min()), float(r.max())) if r.size else None
+
+
 def _page(title, body, root, generated):
     return f"""<!doctype html>
 <html lang="en">
@@ -125,15 +148,26 @@ def _target_page(kind, row, ephs, moons, cfg, slug, generated, night, finders, o
     name = _text(row["Name"])
     number = _text(row.get("Number")) if kind == "asteroids" else ""
     heading = f"({number}) {name}" if number else name
-    vis = cfg["visibility"]
+    vis, expo = cfg["visibility"], cfg["exposure"]
     min_h = vis["min_hours"][kind]
 
-    facts = "".join(
-        f"<div><dt>{escape(c)}</dt>"
-        + (_moon_cell(_text(row.get(c)), vis, "dd") if c == "Moon" else
-           f"<dd>{escape(_text(row.get(c)))}{UNITS.get(c, '')}</dd>")
-        + "</div>"
-        for c in FACTS[kind] if c in row.index and _text(row.get(c)))
+    facts = []
+    for c in FACTS[kind]:
+        if c not in row.index or not _text(row.get(c)):
+            continue
+        facts.append(f"<div><dt>{escape(c)}</dt>"
+                     + (_moon_cell(_text(row.get(c)), vis, "dd") if c == "Moon" else
+                        f"<dd>{escape(_text(row.get(c)))}{UNITS.get(c, '')}</dd>")
+                     + "</div>")
+        ref = (ephs or {}).get(cfg["reference_site"])
+        if c == "Rate" and ref is not None:  # same epoch as Rate, unrounded rate
+            i = ephem.row_nearest(ref, Time(f"{night.isoformat()}T23:59").jd)
+            t = float(visibility.max_exposure(visibility.rates(ref)[i], expo["pixel_scale"],
+                                              expo["max_trail_px"]))
+            if np.isfinite(t):
+                facts.append(f'<div title="{escape(_exposure_rule(cfg))}, at the rate above">'
+                             f"<dt>Max exposure</dt><dd>{_fmt_exposure(t)}</dd></div>")
+    facts = "".join(facts)
 
     sections = []
     for site, s in cfg["sites"].items():
@@ -147,6 +181,13 @@ def _target_page(kind, row, ephs, moons, cfg, slug, generated, night, finders, o
         svg = charts.altitude_chart(name, ephs[site], moons[site], win, vis["airmass_max"],
                                     f"alt-{slug}-{site}", moon_close=mask)
         status = f"Observable {visi} UT" if visi != "-" else "Not observable tonight"
+        motion = ""
+        wr = _window_rates(ephs[site], win)
+        if wr is not None:
+            t = float(visibility.max_exposure(wr[1], expo["pixel_scale"], expo["max_trail_px"]))
+            span = f"{wr[0]:.2f}–{wr[1]:.2f}" if wr[1] - wr[0] >= 0.005 else f"{wr[1]:.2f}"
+            motion = (f'<p class="sub">Rate {span}″/min during the window: max exposure '
+                      f'<strong>{_fmt_exposure(t)}</strong> ({escape(_exposure_rule(cfg))})</p>')
         warn, key = "", ""
         if close:
             spans = ", ".join(f"{a:%H:%M}–{b:%H:%M}" for a, b in close)
@@ -157,6 +198,7 @@ def _target_page(kind, row, ephs, moons, cfg, slug, generated, night, finders, o
         sections.append(f"""<section>
 <h2>{escape(label)}</h2>
 <p class="sub">{escape(status)} (airmass &lt; {vis['airmass_max']}, astronomical twilight or darker)</p>
+{motion}
 {warn}
 <ul class="legend"><li><span class="key key-target"></span>{escape(name)}</li><li><span class="key key-moon"></span>Moon</li><li><span class="key key-win"></span>observable</li>{key}</ul>
 <div class="chart-wrap"><div class="chart-inner">{svg}<div class="tip" hidden></div></div></div>
@@ -189,8 +231,10 @@ def _outlook_section(outlook, cfg, slug):
     vis, days_before = cfg["visibility"], cfg["long_term"]["days_before"]
     d0, d1 = outlook["dates"][0], outlook["dates"][-1]
     sites = {s: s for s in cfg["sites"]}
+    expo = cfg["exposure"]
     svg = charts.longterm_chart(outlook, sites, days_before, f"lt-{slug}",
-                                vis["airmass_max"], vis["moon_min_sep"])
+                                vis["airmass_max"], vis["moon_min_sep"],
+                                trail_arcsec=expo["max_trail_px"] * expo["pixel_scale"])
     keys = "".join(f'<li><span class="key key-site{k + 1}"></span>{escape(s)}</li>'
                    for k, s in enumerate(sites))
     return f"""<section>

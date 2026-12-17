@@ -123,8 +123,9 @@ def _outlook(n=60):
 
 def test_longterm_chart():
     data = _outlook()
-    svg = longterm_chart(data, {"TN": "TN", "TS": "TS"}, 30, "lt-test", 2.8, 30)
+    svg = longterm_chart(data, {"TN": "TN", "TS": "TS"}, 30, "lt-test", 2.8, 30, trail_arcsec=1.2)
     d = _series(svg)
+    assert d["trail"] == 1.2
     assert len(d["alpha"]) == len(d["close"]) == len(d["sites"][0][1]) == 60
     assert d["start"] == "2026-12-01" and sum(d["close"]) == 4
     assert d["rate"][0] == 0.2 and ">Rate (″/min, geocentric)<" in svg
@@ -150,6 +151,19 @@ def test_longterm_mag_axis_capped():
     panel = svg[svg.index("V magnitude"):svg.index("Rate (")]
     ticks = [float(v) for v in re.findall(r'text-anchor="end">([\d.]+)<', panel)]
     assert ticks and max(ticks) <= 23 and 'clip-path="url(#lt-test-p1)"' in panel
+
+
+def test_window_rates_and_exposure_text():
+    from trapsched.site import _fmt_exposure, _window_rates
+    eph, _ = _tables()
+    eph["RA_rate"] = np.linspace(30.0, 60.0, len(eph))
+    eph["DEC_rate"] = np.zeros(len(eph))
+    t = [datetime.strptime(x, "%Y-%b-%d %H:%M") for x in eph["datetime_str"]]
+    lo, hi = _window_rates(eph, (t[10], t[20]))
+    assert abs(lo - eph["RA_rate"][10] / 60) < 1e-9 and abs(hi - eph["RA_rate"][20] / 60) < 1e-9
+    assert _window_rates(eph, None) is None
+    assert _fmt_exposure(89.6) == "90 s" and _fmt_exposure(720) == "12 min"
+    assert _fmt_exposure(float("nan")) == ""
 
 
 def test_moon_warning_only_inside_reported_window():

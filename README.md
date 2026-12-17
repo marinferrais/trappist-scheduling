@@ -39,6 +39,9 @@ web page.
   in `config.yaml`) are amber on the overview bars (with ☾ and the closest distance) and
   on the altitude curves; `Moon` values meeting the same limits are flagged in the tables
   and on the target pages.
+- Max exposure on target pages: the longest exposure keeping the target's trail within
+  2 px at 0.6″/px (`exposure:` in `config.yaml`). Next to `Rate` it uses the same rate
+  (TS, 00:00 UT, unrounded); under each site, the fastest rate during tonight's window.
 - Outlook on each target page, from 30 days ago to one year ahead (`long_term:` in
   `config.yaml`): observable hours per night at TN and TS (same airmass and twilight
   limits as tonight's windows) with the nights when the Moon is close, magnitude, rate

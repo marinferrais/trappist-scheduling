@@ -53,3 +53,14 @@ def test_horizons_retry_on_busy(monkeypatch):
     assert ephem._ephemerides(Obj()) == "table" and Obj.calls == 3
     assert ephem.transient(requests.ConnectionError())
     assert not ephem.transient(http_error(400)) and not ephem.transient(ValueError("Ambiguous"))
+
+
+def test_max_exposure():
+    import numpy as np
+    from astropy.table import Table
+
+    from trapsched.visibility import max_exposure, rates
+    assert abs(float(max_exposure(0.8, 0.6, 2)) - 90) < 1e-9      # 1.2" at 0.8"/min
+    assert np.isnan(max_exposure(0.0, 0.6, 2))
+    eph = Table({"RA_rate": [30.0], "DEC_rate": [-40.0]})          # "/h
+    assert abs(rates(eph)[0] - 50 / 60) < 1e-12

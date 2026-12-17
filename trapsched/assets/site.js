@@ -33,6 +33,11 @@ document.querySelectorAll("svg.lt").forEach((svg) => {
   const fmtDate = (i) => new Date(Date.UTC(y, m - 1, day + i)).toLocaleDateString("en-GB",
     { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const v = (x, unit = "") => (x === null ? "—" : `${x}${unit}`);
+  const expo = (rate) => {  // max exposure for the allowed trail
+    if (!d.trail || !rate) return "";
+    const t = 60 * d.trail / rate;
+    return ` (max exposure ${t < 600 ? `${Math.round(t)} s` : `${Math.round(t / 60)} min`})`;
+  };
   svg.addEventListener("pointermove", (e) => {
     const pt = svg.createSVGPoint();
     pt.x = e.clientX; pt.y = e.clientY;
@@ -44,7 +49,7 @@ document.querySelectorAll("svg.lt").forEach((svg) => {
     const hours = d.sites.map(([s, h]) => `${s} ${v(h[i], " h")}`).join(" · ");
     const moon = `Moon ${v(d.moon[i], "°")} (${v(d.illum[i], "%")})` + (d.close[i] ? ` ☾ within ${d.sep}° while observable` : "");
     tip.textContent = `Night of ${fmtDate(i)} · ${hours}\n`
-      + `${d.mag[0]} ${v(d.mag[1][i])} · rate ${v(d.rate[i], "″/min")} · α ${v(d.alpha[i], "°")} · r ${v(d.r[i], " au")} · Δ ${v(d.delta[i], " au")}\n${moon}`;
+      + `${d.mag[0]} ${v(d.mag[1][i])} · rate ${v(d.rate[i], "″/min")}${expo(d.rate[i])} · α ${v(d.alpha[i], "°")} · r ${v(d.r[i], " au")} · Δ ${v(d.delta[i], " au")}\n${moon}`;
     tip.style.left = `${Math.min(Math.max(xi / d.w * 100, 28), 72)}%`;
     tip.hidden = false;
   });
