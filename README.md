@@ -41,8 +41,8 @@ web page.
   and on the target pages.
 - Outlook on each target page, from 30 days ago to one year ahead (`long_term:` in
   `config.yaml`): observable hours per night at TN and TS (same airmass and twilight
-  limits as tonight's windows) with the nights when the Moon is close, magnitude, phase
-  angle, and distances r and Δ. One geocentric Horizons query per target (daily); the
+  limits as tonight's windows) with the nights when the Moon is close, magnitude, rate
+  of motion (geocentric, 00:00 UT), phase angle, and distances r and Δ. One geocentric Horizons query per target (daily); the
   hours are computed locally from it against the Sun and Moon from astropy. They agree
   with Horizons' own topocentric values to ~10″ in altitude, so they are fine for
   planning; tonight's charts stay the reference.

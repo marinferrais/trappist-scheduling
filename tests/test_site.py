@@ -117,7 +117,7 @@ def _outlook(n=60):
     mag[40:45] = np.nan
     return {"dates": dates, "hours": {"TN": np.linspace(0, 9, n), "TS": np.full(n, 4.0)},
             "moon_close": close, "mag": mag, "mag_name": "V", "alpha": np.linspace(5, 25, n),
-            "r": np.full(n, 2.5), "delta": np.linspace(1.6, 1.9, n),
+            "rate": np.linspace(0.2, 1.4, n), "r": np.full(n, 2.5), "delta": np.linspace(1.6, 1.9, n),
             "moon_elong": np.full(n, 90.0), "moon_illum": np.full(n, 50.0)}
 
 
@@ -127,6 +127,7 @@ def test_longterm_chart():
     d = _series(svg)
     assert len(d["alpha"]) == len(d["close"]) == len(d["sites"][0][1]) == 60
     assert d["start"] == "2026-12-01" and sum(d["close"]) == 4
+    assert d["rate"][0] == 0.2 and ">Rate (″/min, geocentric)<" in svg
     assert svg.count('class="lt-moon"') == 1                  # one run of Moon nights
     assert svg.count("lt-ink lt-dash") == 1                   # delta
     assert ">tonight<" in svg and ">Dec<" in svg and ">2026<" in svg and ">2027<" in svg
@@ -138,6 +139,17 @@ def test_longterm_chart():
     assert len(mags) == 2
     first = [tuple(map(float, p.split(","))) for p in re.search(r'points="([^"]*)"', mags[0])[1].split()]
     assert first[0][1] < first[-1][1]                         # V 15 above V 16
+    assert "off the chart" not in svg
+
+
+def test_longterm_mag_axis_capped():
+    data = _outlook()
+    data["mag"] = np.linspace(17, 35, 60)                     # e.g. high phase angle at approach
+    svg = longterm_chart(data, {"TN": "TN", "TS": "TS"}, 30, "lt-test", 2.8, 30)
+    assert "fainter than 23.0 off the chart" in svg
+    panel = svg[svg.index("V magnitude"):svg.index("Rate (")]
+    ticks = [float(v) for v in re.findall(r'text-anchor="end">([\d.]+)<', panel)]
+    assert ticks and max(ticks) <= 23 and 'clip-path="url(#lt-test-p1)"' in panel
 
 
 def test_moon_warning_only_inside_reported_window():

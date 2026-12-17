@@ -44,7 +44,7 @@ document.querySelectorAll("svg.lt").forEach((svg) => {
     const hours = d.sites.map(([s, h]) => `${s} ${v(h[i], " h")}`).join(" · ");
     const moon = `Moon ${v(d.moon[i], "°")} (${v(d.illum[i], "%")})` + (d.close[i] ? ` ☾ within ${d.sep}° while observable` : "");
     tip.textContent = `Night of ${fmtDate(i)} · ${hours}\n`
-      + `${d.mag[0]} ${v(d.mag[1][i])} · α ${v(d.alpha[i], "°")} · r ${v(d.r[i], " au")} · Δ ${v(d.delta[i], " au")}\n${moon}`;
+      + `${d.mag[0]} ${v(d.mag[1][i])} · rate ${v(d.rate[i], "″/min")} · α ${v(d.alpha[i], "°")} · r ${v(d.r[i], " au")} · Δ ${v(d.delta[i], " au")}\n${moon}`;
     tip.style.left = `${Math.min(Math.max(xi / d.w * 100, 28), 72)}%`;
     tip.hidden = false;
   });

@@ -36,6 +36,7 @@ def _eph(nights, ra, dec, ra_icrf=None, dec_icrf=None):
                   "RA": ra if ra_icrf is None else ra_icrf,
                   "DEC": dec if dec_icrf is None else dec_icrf,
                   "V": 15 + np.arange(days) / 10, "alpha": np.full(days, 10.0),
+                  "RA_rate": np.full(days, 30.0), "DEC_rate": np.full(days, -40.0),
                   "r": np.full(days, 2.0), "delta": np.full(days, 1.0),
                   "lunar_elong": np.full(days, 90.0), "lunar_illum": np.full(days, 50.0)})
 
@@ -53,6 +54,7 @@ def test_outlook_values_and_moon():
     assert all(0 <= h <= 14 for s in SITES for h in on["hours"][s])
     # value of night i: the 00:00 UT row of the next day
     assert np.allclose(on["mag"], 15 + (np.arange(nights.n) + 1) / 10)
+    assert np.allclose(on["rate"], 50 / 60)                  # hypot(30, -40) ″/h
 
     # same sky position (same hours), Moon on the other side of the sky
     far = outlook(_eph(nights, moon.ra.deg, moon.dec.deg, (moon.ra.deg + 180) % 360,

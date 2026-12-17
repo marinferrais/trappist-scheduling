@@ -248,12 +248,18 @@ def _fmt_tick(v):
     return f"{v:g}"
 
 
+# The magnitude axis covers at most this many magnitudes below the brightest value:
+# near conjunction or at very high phase angle Horizons gives V 30+, which would
+# squeeze the useful range into a thin band.
+MAG_SPAN = 6.0
+
+
 def longterm_chart(data, site_labels, today_index, chart_id, airmass_max, moon_min_sep):
     """Stacked panels sharing one date axis (one value per night).
 
     data: longterm.outlook(); site_labels: {site: short label}. Panels:
     observable hours per site (+ a strip for nights with the Moon close),
-    magnitude (bright up), phase angle, distances r and delta.
+    magnitude (bright up), rate of motion, phase angle, distances r and delta.
     """
     dates = data["dates"]
     n = len(dates)
@@ -271,7 +277,9 @@ def longterm_chart(data, site_labels, today_index, chart_id, airmass_max, moon_m
          "series": [(site_labels.get(s, s), data["hours"][s], site_cls[s]) for s in sites],
          "zero": True, "unit": " h", "h": 96, "strip": True, "labels": True},
         {"title": f"{mag_label} magnitude (brighter up)", "series": [("mag", data["mag"], "lt-ink")],
-         "invert": True, "h": 72},
+         "invert": True, "h": 72, "span": MAG_SPAN},
+        {"title": "Rate (″/min, geocentric)", "series": [("rate", data["rate"], "lt-ink")],
+         "zero": True, "h": 72},
         {"title": "Phase angle (°)", "series": [("alpha", data["alpha"], "lt-ink")], "h": 72},
         {"title": "Distance (au) from the Sun (r) and the Earth (Δ)",
          "series": [("r", data["r"], "lt-ink"), ("Δ", data["delta"], "lt-ink lt-dash")],
@@ -305,9 +313,19 @@ def longterm_chart(data, site_labels, today_index, chart_id, airmass_max, moon_m
         s.append(f'<line class="today" x1="{xt:.1f}" x2="{xt:.1f}" y1="{first_top}" y2="{last_bottom}"/>')
         s.append(f'<text class="today-label" x="{xt + 4:.1f}" y="{first_top + 11}">tonight</text>')
 
-    for p, ytitle, top, bottom in frames:
-        s.append(f'<text class="panel-title" x="{L}" y="{ytitle + 8}">{escape(p["title"])}</text>')
-        rng = _range([v for _, v, _ in p["series"]], zero=p.get("zero", False))
+    for k_panel, (p, ytitle, top, bottom) in enumerate(frames):
+        title, values = p["title"], [np.asarray(v, float) for _, v, _ in p["series"]]
+        rng = _range(values, zero=p.get("zero", False))
+        both = np.concatenate(values)
+        if p.get("span") and np.isfinite(both).any() and np.nanmax(both) - np.nanmin(both) > p["span"]:
+            # axis limited to `span` below the brightest; the lines run off the edge (clipped)
+            limit = float(np.nanmin(both)) + p["span"]
+            title += f"; fainter than {limit:.1f} off the chart"
+            rng = (_range([np.where(v <= limit, v, np.nan) for v in values])[0], limit)
+        s.append(f'<text class="panel-title" x="{L}" y="{ytitle + 8}">{escape(title)}</text>')
+        clip = f"{chart_id}-p{k_panel}"
+        s.append(f'<clipPath id="{clip}"><rect x="{L}" y="{top - 2}" width="{R - L}" '
+                 f'height="{bottom - top + 4}"/></clipPath>')
         s.append(f'<line class="baseline" x1="{L}" x2="{R}" y1="{bottom}" y2="{bottom}"/>')
         if rng is None:
             s.append(f'<text class="axis-label" x="{(L + R) / 2}" y="{(top + bottom) / 2}" '
@@ -338,7 +356,7 @@ def longterm_chart(data, site_labels, today_index, chart_id, airmass_max, moon_m
                 pts = " ".join(f"{x(k):.1f},{yv(vals[k]):.1f}" for k in range(i, j))
                 if j - i == 1:
                     pts += f" {x(i) + 0.5:.1f},{yv(vals[i]):.1f}"
-                s.append(f'<polyline class="lt-line {cls}" points="{pts}"/>')
+                s.append(f'<polyline class="lt-line {cls}" clip-path="url(#{clip})" points="{pts}"/>')
             if p.get("labels") and np.isfinite(vals).any():
                 k = int(np.flatnonzero(np.isfinite(vals))[-1])
                 ends.append([yv(vals[k]), label])
@@ -364,7 +382,8 @@ def longterm_chart(data, site_labels, today_index, chart_id, airmass_max, moon_m
 
     hover = {"w": W, "x0": L, "dx": round(dx, 4), "start": dates[0].isoformat(),
              "sites": [[site_labels.get(st, st), rnd(data["hours"][st], 1)] for st in sites],
-             "mag": [data["mag_name"], rnd(data["mag"], 1)], "alpha": rnd(data["alpha"], 1),
+             "mag": [data["mag_name"], rnd(data["mag"], 1)], "rate": rnd(data["rate"], 2),
+             "alpha": rnd(data["alpha"], 1),
              "r": rnd(data["r"], 3), "delta": rnd(data["delta"], 3),
              "moon": rnd(data["moon_elong"], 0), "illum": rnd(data["moon_illum"], 0),
              "close": [int(c) for c in data["moon_close"]], "sep": moon_min_sep}

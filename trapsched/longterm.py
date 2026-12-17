@@ -22,9 +22,9 @@ from . import ephem
 from .charts import airmass_altitude
 from .ephem import as_float
 
-# 1 astrometric RA/Dec (Moon separation), 2 apparent RA/Dec (altitude),
+# 1 astrometric RA/Dec (Moon separation), 2 apparent RA/Dec (altitude), 3 rates,
 # 9 magnitude, 19 r, 20 delta, 24 phase angle, 25 lunar elongation/illumination
-QUANTITIES = "1,2,9,19,20,24,25"
+QUANTITIES = "1,2,3,9,19,20,24,25"
 SAMPLES = 144          # per night, 12:00 -> 12:00 UT, 10-minute steps
 SUN_MAX_ALT = -12.0    # astronomical twilight or darker, as for tonight's windows
 
@@ -100,7 +100,9 @@ def outlook(eph, nights, sites, airmass_max=2.8, moon_min_sep=30.0, moon_min_ill
     one value per night: hours[site], moon_close (observable at some site with
     the Moon up, closer than moon_min_sep and at least moon_min_illum %
     illuminated), and mag, alpha, r, delta, moon_elong, moon_illum at 00:00 UT
-    in the middle of the night.
+    in the middle of the night, and rate: geocentric sky motion ("/min) at
+    that time (the topocentric rate of a near-Earth object varies through the
+    night with the diurnal parallax).
     """
     jd = as_float(eph["datetime_jd"])
     app = _interp_radec(jd, as_float(eph["RA_app"]), as_float(eph["DEC_app"]), nights.jd)
@@ -132,6 +134,7 @@ def outlook(eph, nights, sites, airmass_max=2.8, moon_min_sep=30.0, moon_min_ill
     mag_name = "V" if "V" in eph.colnames else "T"
     return {"dates": nights.dates, "hours": hours, "moon_close": close,
             "mag": col("V", "Tmag"), "mag_name": mag_name, "alpha": col("alpha"),
+            "rate": np.hypot(col("RA_rate"), col("DEC_rate")) / 60,
             "r": col("r"), "delta": col("delta"),
             "moon_elong": col("lunar_elong"), "moon_illum": illum}
 
